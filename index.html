@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor Markdown</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1d2430; --muted:#5c6675; --line:#d9dee6; --soft:#f3f5f8; --accent:#0b62c4; --error:#b3261e;
+    --c-clave:#a0269b; --c-texto:#18692f; --c-numero:#a34700; --c-comentario:#5f6b7a; --c-funcion:#0b57b0; --c-tipo:#0b6b78; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181f; --fg:#e4e8ee; --muted:#9aa5b4; --line:#313947; --soft:#1e242e; --accent:#7db4ff; --error:#ff8a80;
+    --c-clave:#d99bf0; --c-texto:#9ad68b; --c-numero:#f2b27a; --c-comentario:#8d99a9; --c-funcion:#82b8ff; --c-tipo:#6fd3dc; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:1; display:flex; gap:12px; align-items:center; padding:10px 20px; background:var(--bg); border-bottom:1px solid var(--line); }
+  #nombre { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  button, .boton { font:inherit; font-size:14px; padding:7px 14px; border:1px solid var(--line); border-radius:6px; background:var(--soft); color:var(--fg); cursor:pointer; }
+  button:focus-visible, .boton:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+  .boton input { position:absolute; opacity:0; width:1px; height:1px; }
+  main { max-width:860px; margin:0 auto; padding:28px 20px 80px; }
+  #aviso { color:var(--muted); }
+  #aviso.error { color:var(--error); }
+  #doc { overflow-wrap:break-word; }
+  #doc h1, #doc h2, #doc h3 { line-height:1.25; margin:1.6em 0 .5em; scroll-margin-top:64px; }
+  #doc h1:first-child { margin-top:0; }
+  #doc a { color:var(--accent); }
+  #doc img { max-width:100%; }
+  #doc pre { background:var(--soft); padding:14px; border-radius:6px; overflow-x:auto; font-size:14px; line-height:1.5; }
+  #doc code { font-family:ui-monospace, Consolas, monospace; font-size:.9em; }
+  #doc :not(pre) > code { background:var(--soft); padding:2px 5px; border-radius:4px; }
+  #doc table { display:block; overflow-x:auto; border-collapse:collapse; }
+  #doc th, #doc td { border:1px solid var(--line); padding:6px 12px; text-align:left; }
+  #doc blockquote { margin:1em 0; padding:0 16px; border-left:3px solid var(--line); color:var(--muted); }
+  .hljs-keyword, .hljs-literal, .hljs-selector-tag, .hljs-template-tag, .hljs-section { color:var(--c-clave); }
+  .hljs-string, .hljs-regexp, .hljs-addition, .hljs-link { color:var(--c-texto); }
+  .hljs-number, .hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-template-variable, .hljs-deletion { color:var(--c-numero); }
+  .hljs-comment, .hljs-quote { color:var(--c-comentario); font-style:italic; }
+  .hljs-title, .hljs-name, .hljs-selector-id, .hljs-selector-class { color:var(--c-funcion); }
+  .hljs-type, .hljs-built_in, .hljs-attr, .hljs-attribute, .hljs-property, .hljs-meta, .hljs-title.class_ { color:var(--c-tipo); }
+  .hljs-emphasis { font-style:italic; }
+  .hljs-strong { font-weight:700; }
+
+  .diagrama { position:relative; margin:20px 0; }
+  .lienzo { overflow-x:auto; text-align:center; cursor:zoom-in; }
+  .ampliar { display:block; margin:0 0 6px auto; }
+  #modal { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; background:var(--bg); color:var(--fg); }
+  #modal[open] { display:flex; flex-direction:column; }
+  .barra { display:flex; gap:8px; align-items:center; padding:10px 20px; border-bottom:1px solid var(--line); }
+  .barra output { min-width:52px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; }
+  #cerrar { margin-left:auto; }
+  #visor { position:relative; flex:1; min-height:0; overflow:hidden; cursor:grab; touch-action:none; user-select:none; }
+  #visor.arrastrando { cursor:grabbing; }
+  #visor svg { position:absolute; left:0; top:0; }
+  .diagrama-error { color:var(--error); font-size:14px; margin:20px 0 0; }
+  @media print { header, .ampliar { display:none; } }
+</style>
+</head>
+<body>
+<header>
+  <span id="nombre">Visor Markdown</span>
+  <button id="google" hidden></button>
+  <label class="boton">Abrir archivo local<input id="local" type="file" accept=".md,.markdown,text/markdown"></label>
+</header>
+<main>
+  <p id="aviso">Abre un archivo .md de tu computadora, arrástralo aquí, o usa "Abrir con" desde Google Drive.</p>
+  <article id="doc"></article>
+</main>
+
+<dialog id="modal" aria-label="Diagrama ampliado">
+  <div class="barra">
+    <button id="menos" aria-label="Alejar">−</button>
+    <output id="nivel"></output>
+    <button id="mas" aria-label="Acercar">+</button>
+    <button id="ajustar">Ajustar</button>
+    <button id="cerrar">Cerrar</button>
+  </div>
+  <div id="visor"></div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@18.4.5/lib/marked.umd.js" integrity="sha384-tVaVilzWswaJjthsz/Ae2W18+a01p/VwON5ZPyNwRltEpUKnzvti2sIN0wzU49S/" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js" integrity="sha384-Zde7GXYEqivtf6MDEdlJYlSvFw8HvMuFNe97MxA/ZaALvsMNSB/+vUheqcIZyTlL" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js" integrity="sha384-TxQHtmX41zT7+Usuq2Lc2q3Scx8O5jnvSSzQp9Gc4i6ikEsihcZ8gi3eLehP3b5F" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.13.0/highlight.min.js" integrity="sha384-UMsiOjbmGv1ol2vjUtOTDPN71jmOgxg9XMx1COgalJlvYvOoWBCdSHphcif+1FuY" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.13.0/languages/nginx.min.js" integrity="sha384-uIiAKvJjOGKJIQswEsH6y41kvrVTuIuFhlKvuTqosKlwUlX1Rhuw+JTOnTmUgaCO" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.13.0/languages/dockerfile.min.js" integrity="sha384-pmqPWJYak240zv+s2Br3PDKMxdZxzfZgNuj8gcgLiypcigWIm6vMeuwLiYn3w+lY" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.13.0/languages/powershell.min.js" integrity="sha384-F/ENlKy+bQTbobSBogg5c5TJX/zMTjl4RaQD8ESwu2Hx4tBlmUJnwyj18Skk3sTF" crossorigin="anonymous"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+// ===== CONFIGURA ESTO: ID de cliente OAuth (tipo "Aplicación web"). No es secreto. =====
+const CLIENT_ID = 'TU_CLIENT_ID.apps.googleusercontent.com';
+
+const SCOPE_ABRIR = 'https://www.googleapis.com/auth/drive.file';
+const SCOPE_INSTALAR = 'https://www.googleapis.com/auth/drive.install ' + SCOPE_ABRIR;
+const $ = id => document.getElementById(id);
+
+const temaOscuro = matchMedia('(prefers-color-scheme: dark)');
+
+function configurarMermaid() {
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: temaOscuro.matches ? 'dark' : 'default' });
+}
+configurarMermaid();
+
+// Cada diagrama lleva el fondo del tema con que se dibujó: así el texto siempre contrasta.
+function ponerSvg(lienzo, svg, oscuro) {
+  lienzo.innerHTML = svg;
+  lienzo.style.background = oscuro ? '#14181f' : '#ffffff';
+}
+
+// Si el sistema pasa de claro a oscuro (o al revés) con el documento abierto, se redibujan.
+temaOscuro.addEventListener('change', async () => {
+  cerrarModal();
+  configurarMermaid();
+  const oscuro = temaOscuro.matches;
+  for (const lienzo of document.querySelectorAll('.lienzo')) {
+    const { svg } = await dibujar('mermaid-t' + ++redibujos, lienzo.codigo);
+    if (oscuro !== temaOscuro.matches) return; // volvió a cambiar: ya hay otro redibujado en curso
+    cerrarModal();
+    ponerSvg(lienzo, svg, oscuro);
+  }
+});
+let redibujos = 0;
+
+function avisar(texto, error = false) {
+  $('aviso').textContent = texto;
+  $('aviso').hidden = !texto;
+  $('aviso').className = error ? 'error' : '';
+}
+
+// En los diagramas de secuencia, Mermaid lee ";" como fin de instrucción. Si el original falla,
+// se reintenta con los ";" del texto escapados (sin tocar códigos como #59; o &lt;).
+function escaparPuntoYComa(codigo) {
+  return codigo.split('\n').map(linea => {
+    const i = linea.indexOf(':');
+    return i < 0 ? linea : linea.slice(0, i) + linea.slice(i).replace(/[#&]\w+;|;/g, m => m === ';' ? '#59;' : m);
+  }).join('\n');
+}
+
+async function dibujar(id, codigo) {
+  try {
+    return await mermaid.render(id, codigo);
+  } catch (error) {
+    document.getElementById('d' + id)?.remove();
+    const corregido = escaparPuntoYComa(codigo);
+    if (!/^\s*sequenceDiagram\b/m.test(codigo) || corregido === codigo) throw error;
+    try {
+      return await mermaid.render(id, corregido);
+    } catch {
+      throw error; // se informa el error del código original
+    }
+  }
+}
+
+let version = 0; // evita mezclar dos documentos abiertos seguidos
+
+async function mostrar(nombre, markdown) {
+  const actual = ++version;
+  cerrarModal();
+  $('nombre').textContent = document.title = nombre;
+  avisar('');
+
+  // El .md puede venir de otra persona: se limpia antes de insertarlo.
+  $('doc').innerHTML = DOMPurify.sanitize(marked.parse(markdown, { gfm: true }), {
+    FORBID_TAGS: ['style', 'form'],
+  });
+
+  const usados = {};
+  for (const h of $('doc').querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+    const base = h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+    const n = usados[base] = (usados[base] ?? -1) + 1;
+    h.id = 'h-' + base + (n ? '-' + n : '');
+  }
+  for (const a of $('doc').querySelectorAll('a[href]')) {
+    const href = a.getAttribute('href');
+    if (href.startsWith('#')) a.setAttribute('href', '#h-' + href.slice(1));
+    else { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+  }
+
+  for (const code of $('doc').querySelectorAll('pre > code[class*="language-"]:not(.language-mermaid)')) {
+    const lenguaje = code.className.match(/language-(\S+)/)[1].toLowerCase();
+    if (hljs.getLanguage(lenguaje)) {
+      code.innerHTML = hljs.highlight(code.textContent, { language: lenguaje, ignoreIllegals: true }).value;
+    }
+  }
+
+  let i = 0;
+  for (const code of $('doc').querySelectorAll('pre > code.language-mermaid')) {
+    const pre = code.parentElement;
+    const id = `mermaid-${actual}-${i++}`;
+    try {
+      let oscuro, svg;
+      do { // si el tema cambia mientras se dibuja, se repite con el nuevo
+        oscuro = temaOscuro.matches;
+        ({ svg } = await dibujar(id, code.textContent));
+      } while (oscuro !== temaOscuro.matches);
+      if (actual !== version) return;
+      const div = document.createElement('div');
+      div.className = 'diagrama';
+      div.innerHTML = '<button class="ampliar">Ampliar</button><div class="lienzo"></div>';
+      const lienzo = div.lastElementChild;
+      lienzo.codigo = code.textContent;
+      ponerSvg(lienzo, svg, oscuro);
+      div.firstElementChild.onclick = lienzo.onclick = () => abrirModal(lienzo);
+      pre.replaceWith(div);
+    } catch (e) {
+      // Un diagrama con error no rompe el resto: se muestra el motivo y su código.
+      document.getElementById('d' + id)?.remove();
+      if (actual !== version) return;
+      const p = document.createElement('p');
+      p.className = 'diagrama-error';
+      p.textContent = 'Error en el diagrama Mermaid: ' + (e.message || e);
+      pre.before(p);
+    }
+  }
+}
+
+// ---------- Diagrama ampliado ----------
+// Se mueve el SVG original (no una copia) para no duplicar los id que usan sus flechas y estilos.
+let abierto = null; // { svg, lienzo, estilo, ancho, alto, base, escala, x, y }
+const dedos = new Map();
+
+function abrirModal(lienzo) {
+  const svg = lienzo.querySelector('svg');
+  if (!svg || abierto) return;
+  const caja = svg.viewBox.baseVal;
+  const real = svg.getBoundingClientRect();
+  abierto = {
+    svg, lienzo, estilo: svg.getAttribute('style'),
+    ancho: caja?.width || real.width, alto: caja?.height || real.height,
+  };
+  lienzo.style.height = lienzo.offsetHeight + 'px'; // la página no salta mientras está abierto
+  $('visor').style.background = lienzo.style.background;
+  $('visor').append(svg);
+  $('modal').showModal();
+  ajustar();
+}
+
+function cerrarModal() {
+  if (!abierto) return;
+  const { svg, lienzo, estilo } = abierto;
+  if (estilo === null) svg.removeAttribute('style'); else svg.setAttribute('style', estilo);
+  lienzo.append(svg);
+  lienzo.style.height = '';
+  abierto = null;
+  dedos.clear();
+  $('visor').classList.remove('arrastrando');
+  $('modal').close();
+}
+
+function pintar() {
+  const { svg, ancho, alto, escala, x, y } = abierto;
+  svg.style.maxWidth = 'none';
+  svg.style.width = ancho * escala + 'px'; // cambiar el tamaño real mantiene el texto nítido
+  svg.style.height = alto * escala + 'px';
+  svg.style.transform = `translate(${x}px, ${y}px)`;
+  $('nivel').textContent = Math.round(escala * 100) + '%';
+}
+
+function ajustar() {
+  const { clientWidth: w, clientHeight: h } = $('visor');
+  const { ancho, alto } = abierto;
+  const escala = Math.min((w - 48) / ancho, (h - 48) / alto, 2);
+  Object.assign(abierto, { base: escala, escala, x: (w - ancho * escala) / 2, y: (h - alto * escala) / 2 });
+  pintar();
+}
+
+// Acerca o aleja dejando fijo el punto (px, py) del visor; por defecto, el centro.
+function zoom(factor, px = $('visor').clientWidth / 2, py = $('visor').clientHeight / 2) {
+  const a = abierto;
+  const nueva = Math.min(Math.max(a.escala * factor, a.base / 4), Math.max(a.base * 4, 8));
+  const f = nueva / a.escala;
+  Object.assign(a, { escala: nueva, x: px - (px - a.x) * f, y: py - (py - a.y) * f });
+  pintar();
+}
+
+$('mas').onclick = () => zoom(1.25);
+$('menos').onclick = () => zoom(0.8);
+$('ajustar').onclick = ajustar;
+$('cerrar').onclick = cerrarModal;
+$('modal').addEventListener('cancel', e => { e.preventDefault(); cerrarModal(); }); // tecla Esc
+$('modal').addEventListener('close', cerrarModal);
+$('modal').addEventListener('keydown', e => {
+  if (!abierto || e.ctrlKey || e.metaKey || e.altKey) return;
+  const mover = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
+  if (mover) { abierto.x += mover[0]; abierto.y += mover[1]; pintar(); }
+  else if (e.key === '+' || e.key === '=') zoom(1.25);
+  else if (e.key === '-') zoom(0.8);
+  else if (e.key === '0') ajustar();
+  else return;
+  e.preventDefault();
+});
+addEventListener('resize', () => { if (abierto) ajustar(); });
+
+$('visor').addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = $('visor').getBoundingClientRect();
+  const delta = e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+  zoom(Math.exp(-Math.max(-150, Math.min(150, delta)) * 0.002), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+$('visor').ondblclick = e => {
+  const r = $('visor').getBoundingClientRect();
+  zoom(2, e.clientX - r.left, e.clientY - r.top);
+};
+$('visor').onpointerdown = e => {
+  if (e.button) return;
+  $('visor').setPointerCapture(e.pointerId);
+  dedos.set(e.pointerId, e);
+  $('visor').classList.add('arrastrando');
+};
+$('visor').onpointermove = e => {
+  const antes = dedos.get(e.pointerId);
+  if (!antes || !abierto) return;
+  const otro = [...dedos].find(([id]) => id !== e.pointerId)?.[1];
+  if (otro) { // pellizco con dos dedos
+    const r = $('visor').getBoundingClientRect();
+    const distancia = p => Math.hypot(p.clientX - otro.clientX, p.clientY - otro.clientY) || 1;
+    abierto.x += (e.clientX - antes.clientX) / 2;
+    abierto.y += (e.clientY - antes.clientY) / 2;
+    zoom(distancia(e) / distancia(antes), (e.clientX + otro.clientX) / 2 - r.left, (e.clientY + otro.clientY) / 2 - r.top);
+  } else {
+    abierto.x += e.clientX - antes.clientX;
+    abierto.y += e.clientY - antes.clientY;
+    pintar();
+  }
+  dedos.set(e.pointerId, e);
+};
+$('visor').onpointerup = $('visor').onpointercancel = e => {
+  dedos.delete(e.pointerId);
+  if (!dedos.size) $('visor').classList.remove('arrastrando');
+};
+
+// ---------- Archivo local ----------
+async function abrirLocal(file) {
+  if (file) await mostrar(file.name, await file.text());
+}
+$('local').onchange = e => { abrirLocal(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); abrirLocal(e.dataTransfer.files[0]); });
+
+// ---------- Google Drive ----------
+function pedirToken(scope, usuario) {
+  return new Promise((ok, mal) => {
+    if (!window.google?.accounts?.oauth2) return mal(new Error('Google aún no cargó; intenta de nuevo.'));
+    google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope,
+      login_hint: usuario,
+      prompt: '',
+      callback: r => r.error ? mal(new Error(r.error_description || r.error)) : ok(r.access_token),
+      error_callback: e => mal(new Error(e.message || e.type)),
+    }).requestAccessToken();
+  });
+}
+
+async function abrirDeDrive(estado) {
+  const id = estado.ids[0];
+  const token = await pedirToken(SCOPE_ABRIR, estado.userId);
+  avisar('Cargando…');
+  const headers = { Authorization: 'Bearer ' + token };
+  const llave = estado.resourceKeys?.[id];
+  if (llave) headers['X-Goog-Drive-Resource-Keys'] = `${id}/${llave}`;
+  const pedir = async params => {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?supportsAllDrives=true&${params}`, { headers });
+    if (!r.ok) throw new Error(`Drive respondió ${r.status}: ${(await r.json().catch(() => ({}))).error?.message || 'sin detalle'}`);
+    return r;
+  };
+  const [meta, contenido] = await Promise.all([
+    pedir('fields=name').then(r => r.json()),
+    pedir('alt=media').then(r => r.text()),
+  ]);
+  await mostrar(meta.name, contenido);
+}
+
+let estado = null;
+try { estado = JSON.parse(new URLSearchParams(location.search).get('state')); } catch {}
+const vieneDeDrive = estado?.action === 'open' && estado.ids?.length;
+
+$('google').hidden = false;
+$('google').textContent = vieneDeDrive ? 'Abrir con Google' : 'Conectar con Drive';
+if (vieneDeDrive) avisar('Pulsa "Abrir con Google" para ver el archivo.');
+
+// Google abre una ventana emergente, y el navegador exige un clic para permitirla.
+$('google').onclick = async () => {
+  try {
+    if (vieneDeDrive) {
+      await abrirDeDrive(estado);
+      $('google').hidden = true;
+    } else {
+      await pedirToken(SCOPE_INSTALAR);
+      avisar('Listo. En Drive: clic derecho en un .md → Abrir con → esta app.');
+    }
+  } catch (e) { avisar(e.message, true); }
+};
+</script>
+</body>
+</html>
